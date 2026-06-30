@@ -1156,6 +1156,7 @@ void StackColoring::remapInstructions(DenseMap<int, int> &SlotRemap) {
         }
       }
     }
+  }
     // Rewrite MachineMemOperands that reference old frame indices.
     for (auto E : enumerate(SSRefs))
       if (!E.value().empty()) {
@@ -1182,7 +1183,6 @@ void StackColoring::remapInstructions(DenseMap<int, int> &SlotRemap) {
     (void)FixedMemOp;
     (void)FixedDbg;
     (void)FixedInstr;
-  }
 }
 
 void StackColoring::removeInvalidSlotRanges() {
