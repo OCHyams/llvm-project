@@ -996,6 +996,31 @@ void StackColoring::remapInstructions(DenseMap<int, int> &SlotRemap) {
       MFI->getObjectIndexEnd());
   for (MachineBasicBlock &BB : *MF) {
     for (MachineInstr &I : BB) {
+      // Update any debug records (_before_ skipping lifetime markers!).
+      for (auto &DMR : I.getDbgRecordRange()) {
+        auto *DMVR = dyn_cast<DbgMachineVariableRecord>(&DMR);
+        if (!DMVR)
+          continue;
+        for (auto &MO : DMVR->getDebugOperands()) {
+          if (!MO.isFI())
+            continue;
+          int FromSlot = MO.getIndex();
+
+          // Don't touch arguments.
+          if (FromSlot < 0)
+            continue;
+
+          // Only look at mapped slots.
+          if (!SlotRemap.count(FromSlot))
+            continue;
+
+          // Fix the machine instructions.
+          int ToSlot = SlotRemap[FromSlot];
+          const_cast<MachineOperand &>(MO).setIndex(ToSlot);
+          FixedInstr++; // previously counted debug instrs?
+        }
+      }
+
       // Skip lifetime markers. We'll remove them soon.
       if (I.getOpcode() == TargetOpcode::LIFETIME_START ||
           I.getOpcode() == TargetOpcode::LIFETIME_END)
@@ -1105,30 +1130,6 @@ void StackColoring::remapInstructions(DenseMap<int, int> &SlotRemap) {
       // this instruction.
       if (ReplaceMemOps)
         I.setMemRefs(*MF, NewMMOs);
-
-      for (auto &DMR : I.getDbgRecordRange()) {
-        auto *DMVR = dyn_cast<DbgMachineVariableRecord>(&DMR);
-        if (!DMVR)
-          continue;
-        for (auto &MO : DMVR->getDebugOperands()) {
-          if (!MO.isFI())
-            continue;
-          int FromSlot = MO.getIndex();
-
-          // Don't touch arguments.
-          if (FromSlot < 0)
-            continue;
-
-          // Only look at mapped slots.
-          if (!SlotRemap.count(FromSlot))
-            continue;
-
-          // Fix the machine instructions.
-          int ToSlot = SlotRemap[FromSlot];
-          const_cast<MachineOperand &>(MO).setIndex(ToSlot);
-          FixedInstr++; // previously counted debug instrs?
-        }
-      }
     }
     // Rewrite any dangling dbg machine records too.
     if (auto *Marker = BB.getTrailingDbgRecords()) {
